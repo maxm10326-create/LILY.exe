@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LILY.exe</title>
+    <meta name="description" content="An interactive white lily that grows, unfolds and sways in a digital wind. A small botanical web experiment for your phone." />
+    <meta name="theme-color" content="#080A09" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LILY.exe" />
+    <meta property="og:title" content="LILY.exe" />
+    <meta property="og:description" content="A small digital garden." />
+    <meta property="og:image" content="__SITE_URL__og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A white lily glowing softly on a dark green background." />
+    <meta property="og:url" content="__SITE_URL__" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LILY.exe" />
+    <meta name="twitter:description" content="A small digital garden." />
+    <meta name="twitter:image" content="__SITE_URL__og-image.png" />
+
+    <style>
+      html, body { margin: 0; background: #080a09; color: #f5f4ed; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage-wrap" tabindex="-1" role="img" aria-label="An animated white lily">
+        <canvas id="stage"></canvas>
+      </div>
+
+      <section id="intro" class="intro" aria-labelledby="title">
+        <div class="intro__center">
+          <h1 id="title" class="title"><span class="title__name">LILY</span><span class="title__ext">.exe</span></h1>
+          <p class="subtitle">A small digital garden.</p>
+          <div class="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="loader__track"><span class="loader__bar"></span></span>
+            <span class="loader__label">initialising</span>
+          </div>
+          <button id="start" class="btn-start" type="button" hidden>[ START EXPERIENCE ]</button>
+        </div>
+        <p class="intro__meta">botanical process · v1.0</p>
+      </section>
+
+      <header id="hud" class="hud" hidden>
+        <span class="hud__brand">LILY<span>.exe</span></span>
+        <span id="phase" class="hud__phase"></span>
+      </header>
+
+      <p id="hint" class="hint" hidden></p>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <nav id="controls" class="controls" aria-label="Controls" hidden>
+        <button id="btn-wind" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Wind</span></button>
+        <button id="btn-sound" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Sound</span></button>
+        <button id="btn-pause" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Pause</span></button>
+        <button id="btn-reset" class="ctl" type="button"><span class="ctl__dot ctl__dot--ring" aria-hidden="true"></span><span class="ctl__label">Reset</span></button>
+      </nav>
+
+      <div class="og-caption" aria-hidden="true">
+        <span class="og-caption__title">LILY<span>.exe</span></span>
+        <span class="og-caption__sub">A small digital garden.</span>
+      </div>
+
+      <p id="live" class="sr-only" aria-live="polite"></p>
+      <noscript><p class="noscript">LILY.exe needs JavaScript to grow.</p></noscript>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
