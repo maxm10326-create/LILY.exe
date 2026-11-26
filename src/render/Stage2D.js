@@ -23,7 +23,8 @@ for (let i = 0; i <= 1024; i++) {
 const enc = (x) => LUT[Math.round(clamp(x / (1 + x * 0.18), 0, 1) * 1024)];
 
 export class Stage2D {
-  constructor(canvas, flower, particles, perf, cam) {
+  constructor(canvas, flower, particles, perf, cam, look) {
+    this.look = look;
     this.canvas = canvas;
     this.flower = flower;
     this.particles = particles;
@@ -200,8 +201,10 @@ export class Stage2D {
     this.items.length = 0;
     const leafBase = [0.055, 0.16, 0.07];
     const stemBase = [0.07, 0.17, 0.08];
-    const petalBase = [0.74, 0.73, 0.66];
-    const budTint = [0.6, 0.78, 0.46];
+    const LC = this.look ? this.look.cur : null;
+    const petalBase = LC ? LC.petal.map((x) => x * 0.82) : [0.74, 0.73, 0.66];
+    const centerCol = LC ? LC.center : [0.45, 0.55, 0.2];
+    const budTint = LC ? LC.bud : [0.6, 0.78, 0.46];
     const mature = state.mature;
     const pb = [0, 0, 0];
     if (model.stemGrowth > 0.002) {
@@ -221,13 +224,12 @@ export class Stage2D {
       const p = this._project(model.petals, '_ps');
       this._quads(model.petals, p, 2, (u, v) => {
         const ripe = clamp(mature * 1.25 - (1 - u) * 0.25, 0, 1);
-        const throat = Math.exp(-Math.pow((v - 0.5) / 0.12, 2)) * Math.pow(Math.max(0, 1 - u / 0.45), 1.5);
+        const throat = Math.pow(Math.max(0, 1 - u / 0.32), 2);
         for (let k = 0; k < 3; k++) {
-          const t = budTint[k] + (1 - budTint[k]) * ripe;
-          pb[k] = petalBase[k] * t;
+          const c = petalBase[k] + (centerCol[k] * 0.82 - petalBase[k]) * throat;
+          pb[k] = budTint[k] * 0.8 + (c - budTint[k] * 0.8) * ripe;
         }
-        pb[0] *= 1 - throat * 0.25;
-        pb[2] *= 1 - throat * 0.55;
+        void v;
         return pb;
       }, { twoSided: true, trans: 0.55, aoLen: 0.3, aoMin: 0.42 });
       const q = this._project(model.parts, '_qs');

@@ -51,18 +51,26 @@
 
       <header id="hud" class="hud" hidden>
         <span class="hud__brand">LILY<span>.exe</span></span>
-        <span id="phase" class="hud__phase"></span>
       </header>
 
       <p id="hint" class="hint" hidden></p>
       <p id="notice" class="notice" role="status" hidden></p>
 
-      <nav id="controls" class="controls" aria-label="Controls" hidden>
-        <button id="btn-wind" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Wind</span></button>
-        <button id="btn-sound" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Sound</span></button>
-        <button id="btn-pause" class="ctl" type="button" aria-pressed="false"><span class="ctl__dot" aria-hidden="true"></span><span class="ctl__label">Pause</span></button>
-        <button id="btn-reset" class="ctl" type="button"><span class="ctl__dot ctl__dot--ring" aria-hidden="true"></span><span class="ctl__label">Reset</span></button>
-      </nav>
+      <button id="btn-settings" class="fab" type="button" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+        <span>Settings</span>
+      </button>
+
+      <section id="settings" class="sheet" role="dialog" aria-modal="false" aria-labelledby="settings-title" hidden>
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <header class="sheet__head">
+          <h2 id="settings-title">Settings</h2>
+          <button class="sheet__close" type="button" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+        <div class="sheet__body"></div>
+      </section>
 
       <div class="og-caption" aria-hidden="true">
         <span class="og-caption__title">LILY<span>.exe</span></span>

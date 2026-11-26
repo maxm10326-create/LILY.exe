@@ -1,6 +1,6 @@
-// UIController — intro screen, loader, start button, HUD, controls, hint, notices.
-// All interface transitions use GSAP; every control is a real <button> that works with touch,
-// mouse and keyboard (nothing relies on hover).
+// UIController — intro screen, loader, start button, the single SETTINGS button and its sheet,
+// hint and notices. All interface transitions use GSAP; every control is a real <button>
+// that works with touch, mouse and keyboard (nothing relies on hover).
 
 import gsap from 'gsap';
 import { TEXT } from '../config.js';
@@ -18,12 +18,10 @@ export class UIController {
       label: $('.loader__label'),
       start: $('#start'),
       hud: $('#hud'),
-      phase: $('#phase'),
-      controls: $('#controls'),
-      wind: $('#btn-wind'),
-      sound: $('#btn-sound'),
-      pause: $('#btn-pause'),
-      reset: $('#btn-reset'),
+      fab: $('#btn-settings'),
+      sheet: $('#settings'),
+      sheetClose: $('#settings .sheet__close'),
+      sheetHead: $('#settings .sheet__head'),
       hint: $('#hint'),
       live: $('#live'),
       notice: $('#notice'),
@@ -33,6 +31,9 @@ export class UIController {
     this.el.stage.setAttribute('aria-label', TEXT.canvasLabel);
     this.progress = 0;
     this.hintShown = false;
+    this.sheetOpen = false;
+    this.onSheet = null; // (open) => void
+    this._bindSheet();
   }
 
   setProgress(p, label) {
@@ -72,41 +73,74 @@ export class UIController {
   }
 
   showHud(instant = false) {
-    const { hud, controls } = this.el;
+    const { hud, fab } = this.el;
     hud.hidden = false;
-    controls.hidden = false;
+    fab.hidden = false;
     if (instant) return;
     gsap.fromTo(hud, { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.6, delay: 1.0, ease: 'sine.out' });
-    gsap.fromTo(controls, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 1.4, delay: 1.6, ease: 'power2.out' });
+    gsap.fromTo(fab, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 1.4, delay: 1.8, ease: 'power2.out' });
   }
 
+  /** Phases are announced to screen readers only (no on-screen phase text). */
   setPhase(n) {
-    if (!n) {
-      this.el.phase.textContent = '';
-      return;
-    }
-    const name = TEXT.phases[n - 1] || '';
-    const txt = `${String(n).padStart(2, '0')} / 06 · ${name}`;
-    const el = this.el.phase;
-    gsap.to(el, {
-      autoAlpha: 0,
-      duration: 0.25,
-      onComplete: () => {
-        el.textContent = txt;
-        gsap.to(el, { autoAlpha: 1, duration: 0.5 });
-      },
+    if (!n) return;
+    this.el.live.textContent = `Phase ${n} of 6: ${(TEXT.phases[n - 1] || '').toLowerCase()}`;
+  }
+
+  // ------------------------------------------------------------------ settings sheet
+  _bindSheet() {
+    const { fab, sheet, sheetClose, sheetHead } = this.el;
+    fab.addEventListener('click', () => this.toggleSheet(!this.sheetOpen));
+    sheetClose.addEventListener('click', () => this.toggleSheet(false));
+    sheet.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.toggleSheet(false);
     });
-    this.el.live.textContent = `Phase ${n} of 6: ${name.toLowerCase()}`;
+    // swipe the sheet header down to close it
+    let y0 = null;
+    sheetHead.addEventListener('pointerdown', (e) => {
+      y0 = e.clientY;
+      sheetHead.setPointerCapture?.(e.pointerId);
+    });
+    sheetHead.addEventListener('pointermove', (e) => {
+      if (y0 === null) return;
+      const dy = Math.max(0, e.clientY - y0);
+      gsap.set(sheet, { y: dy });
+    });
+    const end = (e) => {
+      if (y0 === null) return;
+      const dy = e.clientY - y0;
+      y0 = null;
+      if (dy > 70) this.toggleSheet(false);
+      else gsap.to(sheet, { y: 0, duration: 0.3, ease: 'power2.out' });
+    };
+    sheetHead.addEventListener('pointerup', end);
+    sheetHead.addEventListener('pointercancel', end);
   }
 
-  setToggle(btn, on, labelOn, labelOff) {
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btn.classList.toggle('is-on', on);
-    if (labelOn) btn.querySelector('.ctl__label').textContent = on ? labelOn : labelOff;
+  toggleSheet(open) {
+    if (open === this.sheetOpen) return;
+    const { sheet, fab } = this.el;
+    this.sheetOpen = open;
+    fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    this.onSheet?.(open);
+    gsap.killTweensOf(sheet);
+    gsap.killTweensOf(fab);
+    if (open) {
+      this.hideHint();
+      sheet.hidden = false;
+      gsap.fromTo(sheet, { yPercent: 100, y: 0, autoAlpha: 1 }, { yPercent: 0, duration: 0.55, ease: 'power3.out' });
+      gsap.to(fab, { autoAlpha: 0, y: 8, duration: 0.25 });
+      sheet.querySelector('.sheet__close').focus({ preventScroll: true });
+    } else {
+      gsap.to(sheet, { yPercent: 100, duration: 0.4, ease: 'power2.in', onComplete: () => (sheet.hidden = true) });
+      gsap.to(fab, { autoAlpha: 1, y: 0, duration: 0.5, delay: 0.25 });
+      fab.focus({ preventScroll: true });
+    }
   }
 
+  // ------------------------------------------------------------------ hint / notices
   showHint() {
-    if (this.hintShown) return;
+    if (this.hintShown || this.sheetOpen) return;
     this.hintShown = true;
     const h = this.el.hint;
     h.hidden = false;

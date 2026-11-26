@@ -6,9 +6,10 @@ import { PlantSim } from '../core/PlantSim.js';
 import { WIND } from '../config.js';
 
 export class FlowerController {
-  constructor(state, geometryTier, reducedMotion) {
+  constructor(state, geometryTier, reducedMotion, look) {
     this.state = state;
-    this.model = new PlantModel(geometryTier);
+    this.look = look;
+    this.model = new PlantModel(geometryTier, look ? look.cur : null);
     this.sim = new PlantSim();
     this.reduced = reducedMotion;
     this._p = [0, 0, 0];
@@ -16,9 +17,12 @@ export class FlowerController {
     this.model.update(state, this.sim);
   }
 
+  /** Gentle air while growing, then the WIND setting takes over (phase 6). */
   get windAmount() {
     const s = this.state;
-    const w = s.wind + s.windBoost * WIND.boost;
+    const ramp = Math.min(1, Math.max(0, (s.wind - WIND.growth) / (WIND.base - WIND.growth)));
+    const setting = this.look ? this.look.sceneCur.wind : 0.35;
+    const w = WIND.growth + (setting * 1.45 - WIND.growth) * ramp;
     return this.reduced ? w * 0.3 : w;
   }
 

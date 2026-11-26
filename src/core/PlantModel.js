@@ -125,31 +125,40 @@ export class GeoBuffer {
   }
 }
 
+// Default look (Casa Blanca proportions) used when no LookController is attached.
+const NEUTRAL_LOOK = {
+  open: 0.55, curl: 0.72, width: 1, length: 1, ruffle: 1, cup: 1, size: 1, tube: 0.04, nod: 0,
+  leaves: 9, leafWidth: 1, leafLength: 1,
+  filament: [0.69, 0.72, 0.53], anther: [0.27, 0.07, 0.016], stigma: [0.27, 0.37, 0.1], stemTint: [1, 1, 1],
+};
+
+// Leaf slots fill in this order, so any leaf count is spread evenly along the stem.
+const LEAF_ORDER = [0, 7, 3, 10, 5, 12, 1, 8, 4, 11, 2, 9, 6, 13];
+
 export class PlantModel {
-  constructor(resKey = 'high', seed = 11) {
+  constructor(resKey = 'high', look = null, seed = 11) {
     this.resKey = resKey;
+    this.look = look || NEUTRAL_LOOK;
     const R = (this.res = RES[resKey] || RES.high);
     const rnd = mulberry32(seed);
     const jit = (a) => (rnd() * 2 - 1) * a;
 
-    // --- tepals (3 outer + 3 inner, alternating) ---------------------------------------
+    // --- tepals (3 outer + 3 inner, alternating). Shape comes from the look each frame;
+    // these are only the small natural irregularities of this particular flower.
     this.petalDefs = [];
     for (let k = 0; k < 6; k++) {
       const outer = k % 2 === 0;
       this.petalDefs.push({
         outer,
         alpha: -Math.PI / 2 + (k * Math.PI) / 3 + jit(0.05),
-        len: (outer ? 0.66 : 0.63) * (1 + jit(0.035)),
-        width: (outer ? 0.27 : 0.355) * (1 + jit(0.05)),
+        lenJ: 1 + jit(0.035),
+        widthJ: 1 + jit(0.05),
         r0: outer ? 0.034 : 0.026,
         h0: outer ? 0.0 : 0.012,
         budA: outer ? 0.3 : 0.26,
         budB: outer ? 0.71 : 0.61,
-        openA: (outer ? 0.52 : 0.42) + jit(0.05),
-        openB: (outer ? 1.78 : 1.66) + jit(0.1),
-        cup: outer ? 4.5 : 7.0,
-        reflex: outer ? 1.6 : 2.6,
-        ruffle: outer ? 0.005 : 0.009,
+        openJ: jit(0.05),
+        curlJ: jit(0.1),
         rufFreq: 15 + rnd() * 5,
         rufPhase: rnd() * TAU,
         groove: outer ? 0.004 : 0.0075,
@@ -159,18 +168,19 @@ export class PlantModel {
 
     // --- leaves: spiral up the stem, but never pointing straight at (or away from) the viewer,
     // where a leaf would read as a blob or vanish behind the stem
-    const sides = [0.35, 2.75, -0.55, 3.6, 0.72, 2.45, -0.2, 3.35, 0.55, 2.9];
+    const sides = [0.35, 2.75, -0.55, 3.6, 0.72, 2.45, -0.2, 3.35, 0.55, 2.9, -0.4, 3.05, 0.15, 2.6];
     this.leafDefs = [];
     for (let k = 0; k < LEAF_COUNT; k++) {
-      const y = 0.14 + k * 0.135; // node height above the ground
+      const y = 0.12 + k * 0.088; // node height above the ground
       this.leafDefs.push({
         s: (y - STEM_ROOT) / (STEM_HEIGHT - STEM_ROOT),
         beta: sides[k % sides.length] + jit(0.12),
-        len: (0.44 - k * 0.016) * (1 + jit(0.06)),
+        len: (0.44 - k * 0.011) * (1 + jit(0.06)),
         width: 0.074 * (1 + jit(0.1)),
         ang: 0.55 + jit(0.12),
         droop: 0.95 + jit(0.25),
         tint: 0.92 + rnd() * 0.16,
+        rank: LEAF_ORDER.indexOf(k),
       });
     }
 
@@ -178,6 +188,9 @@ export class PlantModel {
     this.petals = new GeoBuffer();
     this.petalGrids = this.petalDefs.map(() => this.petals.addGrid(R.petal[0], R.petal[1]));
     this.petals.finalize();
+    // per-petal random seed (pattern variation in the shader)
+    this.petals.seed = new Float32Array(this.petals.count);
+    this.petalGrids.forEach((g, k) => this.petals.seed.fill(k / 6 + rnd() * 0.1, g.start, g.start + (g.nu + 1) * (g.nv + 1)));
 
     this.leaves = new GeoBuffer();
     this.leafGrids = this.leafDefs.map(() => this.leaves.addGrid(R.leaf[0], R.leaf[1]));
@@ -200,16 +213,9 @@ export class PlantModel {
     this.lobeGrids = [0, 1, 2].map(() => this.parts.addGrid(R.lobe[0], R.lobe[1], true));
     this.recGrid = this.parts.addGrid(R.rec[0], R.rec[1], true);
     this.parts.finalize();
-    const filCol = hexToLinear('#d9dcc0');
-    const antherCol = hexToLinear('#8d4a22');
-    const styleCol = hexToLinear('#c9d3a4');
-    const lobeCol = hexToLinear('#8fa35a');
-    const recCol = hexToLinear('#5d8a55');
-    this.filGrids.forEach((g) => this.parts.setGridColor(g, filCol));
-    this.antherGrids.forEach((g) => this.parts.setGridColor(g, antherCol));
-    this.parts.setGridColor(this.styleGrid, styleCol);
-    this.lobeGrids.forEach((g) => this.parts.setGridColor(g, lobeCol));
-    this.parts.setGridColor(this.recGrid, recCol);
+    this.parts.setGridColor(this.recGrid, hexToLinear('#5d8a55'));
+    this._partColorsVersion = -1;
+    this._applyPartColors();
 
     // --- scratch -------------------------------------------------------------------------
     const maxU = Math.max(R.fil[0], R.style[0], R.stem[0]) + 1;
@@ -239,17 +245,32 @@ export class PlantModel {
     return t;
   }
 
+  /** Filament / anther / stigma colours follow the look (only rewritten while they change). */
+  _applyPartColors() {
+    const L = this.look;
+    const v = L.version ?? 0;
+    if (v === this._partColorsVersion) return false;
+    this._partColorsVersion = v;
+    this.filGrids.forEach((g) => this.parts.setGridColor(g, L.filament));
+    this.antherGrids.forEach((g) => this.parts.setGridColor(g, L.anther));
+    this.parts.setGridColor(this.styleGrid, L.filament);
+    this.lobeGrids.forEach((g) => this.parts.setGridColor(g, L.stigma));
+    return true;
+  }
+
   /** Stem centre line at parameter s (0 = ground, 1 = top) including wind sway and the nod. */
   centerline(s, out) {
     const a = Math.max(0, (s - STEM_S0) / (1 - STEM_S0)); // 0 at ground, 1 at the top
     let x = 0.045 * Math.sin(a * 2.4) - 0.025 * a;
     let y = STEM_ROOT + (STEM_HEIGHT - STEM_ROOT) * s;
     let z = 0.03 * a;
-    // the pedicel arches towards the viewer while the bud ripens
+    // the pedicel arches towards the viewer while the bud ripens; "nod" bends it over like a
+    // shepherd's crook so Turk's-cap lilies hang their heads
+    const nod = this.look.nod;
     const b = clamp((s - 0.76) / 0.24, 0, 1);
     const bb = b * b * this.tilt;
-    z += 0.27 * bb;
-    y -= 0.07 * bb;
+    z += (0.27 + 0.05 * nod) * bb;
+    y -= (0.07 + 0.47 * nod) * bb;
     const s2 = a * a; // rooted at the ground: sway grows with height
     x += this.sway[0] * s2;
     z += this.sway[1] * s2;
@@ -275,6 +296,7 @@ export class PlantModel {
   }
 
   update(st, sim) {
+    this.partColorsChanged = this._applyPartColors();
     this.sway[0] = sim.swayX.x;
     this.sway[1] = sim.swayZ.x;
     this.tilt = st.tilt;
@@ -318,15 +340,16 @@ export class PlantModel {
       const r = lerp(0.026, 0.0152, s) * tip;
       // colour: darker, slightly bronze at the base -> fresh green at the top
       const shade = lerp(0.62, 1.0, smoothstep(0.0, 0.5, s));
+      const tint = this.look.stemTint;
       for (let j = 0; j <= nv; j++) {
         const o = (grid.start + i * row + j) * 3;
         const cc = trig.c[j], ss = trig.s[j];
         P[o] = c[0] + r * (cc * nx + ss * bx);
         P[o + 1] = c[1] + r * (cc * ny + ss * by);
         P[o + 2] = c[2] + r * (cc * nz + ss * bz);
-        C[o] = shade * lerp(1.12, 1.0, s);
-        C[o + 1] = shade;
-        C[o + 2] = shade * 0.96;
+        C[o] = shade * lerp(1.12, 1.0, s) * tint[0];
+        C[o + 1] = shade * tint[1];
+        C[o + 2] = shade * 0.96 * tint[2];
       }
     }
     this.stem.computeNormals(grid);
@@ -339,7 +362,10 @@ export class PlantModel {
     const P = this.leaves.pos;
     const { nu, nv } = grid;
     const row = nv + 1;
-    const g = clamp(gRaw, 0, 1);
+    const LK = this.look;
+    // leaf count from the settings: surplus slots shrink away smoothly
+    const present = clamp(LK.leaves - L.rank, 0, 1);
+    const g = clamp(gRaw, 0, 1) * present;
     const e = easeOutCubic(g);
     const s = Math.min(L.s, Math.max(this.stemGrowth - 0.005, 0));
     const c = [0, 0, 0];
@@ -360,7 +386,7 @@ export class PlantModel {
     const rs = lerp(0.026, 0.0152, s) * 0.75;
     const ox = c[0] + Rx * rs, oy = c[1] + Ry * rs, oz = c[2] + Rz * rs;
 
-    const len = L.len * lerp(0.06, 1, e);
+    const len = L.len * LK.leafLength * lerp(0.06, 1, e);
     const fold = lerp(2.4, 0.3, e);
     const base = lerp(0.1, L.ang, e);
     let sr = 0, sa = 0, prev = base;
@@ -375,7 +401,7 @@ export class PlantModel {
       prev = ph;
       const nr = -Math.cos(ph), na = Math.sin(ph);
       const prof = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.58)), 0.9) + 0.12 * Math.pow(1 - u, 4);
-      const hw = 0.5 * L.width * prof * lerp(0.25, 1, e);
+      const hw = 0.5 * L.width * LK.leafWidth * prof * lerp(0.25, 1, e);
       for (let j = 0; j <= nv; j++) {
         const v = -1 + (2 * j) / nv;
         const tt = v * hw;
@@ -412,7 +438,7 @@ export class PlantModel {
     H.z[0] = xy * a[2] - 0 * a[1];
     H.z[1] = 0 * a[0] - xx * a[2];
     H.z[2] = xx * a[1] - xy * a[0];
-    H.s = Math.pow(clamp(st.bud, 0, 1), 0.85);
+    H.s = Math.pow(clamp(st.bud, 0, 1), 0.85) * this.look.size;
     // visual centre of the bloom (for camera, glow and hit testing)
     const lift = 0.12 * H.s;
     this.headCenter[0] = H.o[0] + a[0] * lift;
@@ -434,8 +460,18 @@ export class PlantModel {
     const Tx = -sa * H.x[0] + ca * H.z[0], Ty = -sa * H.x[1] + ca * H.z[1], Tz = -sa * H.x[2] + ca * H.z[2];
     const Ax = H.a[0], Ay = H.a[1], Az = H.a[2];
     const ox = H.o[0], oy = H.o[1], oz = H.o[2];
+    // form from the settings ("building blocks")
+    const LK = this.look;
+    const outer = D.outer;
+    const width = (outer ? 0.27 : 0.355) * D.widthJ * LK.width;
+    const openA = 0.12 + LK.open * 0.7 - (outer ? 0 : 0.1) + D.openJ;
+    const openB = LK.curl * 2.45 * (outer ? 1 : 0.94) + D.curlJ;
+    const cup = (outer ? 4.5 : 7.0) * LK.cup;
+    const reflex = outer ? 1.6 : 2.6;
+    const ruffle = (outer ? 0.005 : 0.009) * LK.ruffle;
+    const tube = LK.tube;
     const o = Math.max(0, oRaw);
-    const len = D.len * lerp(0.9, 1.0, clamp(o, 0, 1));
+    const len = (outer ? 0.66 : 0.63) * D.lenJ * LK.length * lerp(0.9, 1.0, clamp(o, 0, 1));
     let sr = D.r0, saxis = D.h0, prev = 0;
     for (let i = 0; i <= nu; i++) {
       const u = i / nu;
@@ -445,7 +481,7 @@ export class PlantModel {
       const e = ou <= 1 ? easeInOutSine(ou) : 1 + (ou - 1) * 0.9;
       const ec = Math.min(e, 1);
       const phB = D.budA - D.budB * u;
-      const phO = D.openA + D.openB * Math.pow(smoothstep(0.04, 1.0, u), 1.15);
+      const phO = openA + openB * Math.pow(smoothstep(tube, 1.0, u), 1.15);
       const ph = phB + (phO - phB) * e + flex * Math.pow(u, 1.6) * 0.45;
       if (i > 0) {
         const m = 0.5 * (ph + prev);
@@ -456,11 +492,11 @@ export class PlantModel {
       prev = ph;
       const nr = -Math.cos(ph), na = Math.sin(ph);
       const prof = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.85)), 0.85) + 0.2 * Math.pow(1 - u, 3);
-      const hw = 0.5 * D.width * prof * lerp(0.62, 1, ec);
+      const hw = 0.5 * width * prof * lerp(0.62, 1, ec);
       const kB = 0.92 / Math.max(sr, 0.022);
-      const kO = D.cup * (1 - u) * (1 - u) - D.reflex * u * u;
+      const kO = cup * (1 - u) * (1 - u) - reflex * u * u;
       const kk = kB + (kO - kB) * ec;
-      const ruf = D.ruffle * ec * smoothstep(0.3, 0.75, u);
+      const ruf = ruffle * ec * smoothstep(0.3, 0.75, u);
       const grv = D.groove * (1 - smoothstep(0.0, 0.55, u)) * (0.4 + 0.6 * ec);
       const tw = D.twist * u * ec;
       const ctw = Math.cos(tw), stw = Math.sin(tw);

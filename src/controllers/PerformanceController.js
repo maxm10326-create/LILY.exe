@@ -23,7 +23,7 @@ export class PerformanceController {
     const gpu = (d.gpu || '').toLowerCase();
     const weakGpu = /mali-4|mali-t[6-7]|adreno \(tm\) [2-4]\d\d|powervr sgx|powervr rogue g[56]|videocore|swiftshader|llvmpipe|softpipe/.test(gpu);
     const midGpu = /mali-t8|mali-g[357]\d|adreno \(tm\) 5\d\d|adreno \(tm\) 6[01]\d|powervr/.test(gpu);
-    if (weakGpu || (d.mem && d.mem <= 2) || (d.cores && d.cores <= 2 && d.touch)) return 'low';
+    if (d.caveat || weakGpu || (d.mem && d.mem <= 2) || (d.cores && d.cores <= 2 && d.touch)) return 'low';
     if (d.isIOS) return Math.min(screen.width, screen.height) <= 320 ? 'mid' : 'high';
     if (midGpu || (d.mem && d.mem <= 4) || (d.isAndroid && d.cores && d.cores <= 4)) return 'mid';
     return 'high';

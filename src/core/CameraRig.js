@@ -21,6 +21,14 @@ export class CameraRig {
     this.u = [0, 1, 0];
     this.f = [0, 0, -1];
     this.mode = 'default';
+    this.look = null; // LookController.cur (nod, size)
+    this.yaw = 0;
+    this.pitch = 0;
+    this.yawV = 0;
+    this.pitchV = 0;
+    this.idle = 0;
+    this.panelOpen = false;
+    this._panel = 0;
   }
 
   setViewport(w, h) {
@@ -29,36 +37,72 @@ export class CameraRig {
     this.aspect = w / Math.max(1, h);
   }
 
+  /** Drag to turn the flower (radians). */
+  orbitBy(dYaw, dPitch) {
+    this.yaw = clamp(this.yaw + dYaw, -1.1, 1.1);
+    this.pitch = clamp(this.pitch + dPitch, -0.22, 0.42);
+    this.idle = 0;
+  }
+
+  /** Finger lifted: keep turning a little (inertia), radians per second. */
+  fling(vYaw, vPitch) {
+    this.yawV = clamp(vYaw, -3, 3);
+    this.pitchV = clamp(vPitch, -2, 2);
+  }
+
   update(state, time, dt, reduced) {
     const t = Math.tan(VFOV / 2);
     const ht = t * this.aspect;
+    // where the bloom rests (nodding species hang lower)
+    const nod = this.look ? this.look.nod : 0;
+    const size = this.look ? this.look.size : 1;
+    const headY = HEAD_Y - nod * 0.5;
     let d;
     let ty;
-    let tz = 0.18;
+    let tz = 0.18 + 0.1 * nod;
     if (this.mode === 'icon') {
-      d = Math.max(1.3 / (2 * ht), 1.3 / (2 * t));
-      ty = HEAD_Y + 0.05;
+      d = Math.max(1.3 / (2 * ht), 1.3 / (2 * t)) * size;
+      ty = headY + 0.05;
       tz = 0.2;
     } else if (this.mode === 'og') {
       d = Math.max(1.45 / (2 * ht), 2.05 / (2 * t));
-      ty = HEAD_Y - 0.2 * d * t;
+      ty = headY - 0.2 * d * t;
     } else {
       // fit the open bloom to the width, but always show enough of the stem
-      d = Math.max(1.34 / (2 * ht), 2.25 / (2 * t));
+      d = Math.max((1.22 * size) / (2 * ht), 2.05 / (2 * t));
       d = Math.min(d, 6.2);
-      ty = HEAD_Y - 0.3 * d * t;
+      ty = headY - 0.28 * d * t;
     }
     const c = reduced || this.mode !== 'default' ? 1 : clamp(state.camera, 0, 1);
 
-    // smooth parallax from touch / mouse
+    // settings sheet open: lift the flower into the free upper part of the screen
+    const kp = 1 - Math.exp(-dt * 4);
+    this._panel += ((this.panelOpen ? 1 : 0) - this._panel) * kp;
+    d *= 1 + 0.42 * this._panel;
+    ty -= 0.36 * d * t * this._panel;
+
+    // orbit: inertia, then a slow return to the hero angle when left alone
+    this.idle += dt;
+    this.yaw = clamp(this.yaw + this.yawV * dt, -1.1, 1.1);
+    this.pitch = clamp(this.pitch + this.pitchV * dt, -0.22, 0.42);
+    const damp = Math.exp(-dt * 3.2);
+    this.yawV *= damp;
+    this.pitchV *= damp;
+    if (this.idle > 7) {
+      const back = 1 - Math.exp(-dt * 0.35);
+      this.yaw -= this.yaw * back;
+      this.pitch -= this.pitch * back;
+    }
+
+    // smooth parallax from a mouse (desktop only)
     const k = 1 - Math.exp(-dt * 2.5);
     this._par[0] += (this.parallax[0] - this._par[0]) * k;
     this._par[1] += (this.parallax[1] - this._par[1]) * k;
     const pAmt = reduced ? 0.25 : 1;
 
-    const ang = 0.55 * (1 - c) + this._par[0] * 0.09 * pAmt;
+    const ang = 0.55 * (1 - c) + this._par[0] * 0.09 * pAmt + this.yaw;
     const dist = d * lerp(0.6, 1, c);
-    const elev = lerp(-0.04, 0.16, c) - this._par[1] * 0.05 * pAmt;
+    const elev = lerp(-0.04, 0.16, c) - this._par[1] * 0.05 * pAmt + this.pitch;
     const tgy = lerp(0.36, ty, c);
     const drift = reduced || this.mode !== 'default' ? 0 : c;
 

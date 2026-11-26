@@ -45,12 +45,12 @@ export const WIND = {
   boost: 0.95, // added by the WIND button
 };
 
-export const LEAF_COUNT = 9;
+export const LEAF_COUNT = 14; // leaf slots; how many are shown comes from the settings
 
 // Quality tiers chosen by PerformanceController (and degraded at runtime if frames drop).
 export const QUALITY = {
-  high: { dpr: 2, particles: 220, bursts: 120, geometry: 'high', antialias: true },
-  mid: { dpr: 1.5, particles: 140, bursts: 90, geometry: 'mid', antialias: true },
-  low: { dpr: 1, particles: 70, bursts: 60, geometry: 'low', antialias: false },
+  high: { dpr: 1.75, particles: 220, bursts: 120, geometry: 'high', antialias: true },
+  mid: { dpr: 1.4, particles: 140, bursts: 90, geometry: 'mid', antialias: true },
+  low: { dpr: 1.25, particles: 70, bursts: 60, geometry: 'low', antialias: false },
   flat: { dpr: 1.5, particles: 48, bursts: 40, geometry: 'flat', antialias: false },
 };

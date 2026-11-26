@@ -17,8 +17,14 @@ export function detectDevice() {
 
 function probeWebGL2() {
   try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    // Some phones / in-app WebViews flag a "performance caveat" although WebGL2 runs fine.
+    // Prefer the full experience (on the low quality tier) over the flat 2D fallback.
+    let caveat = false;
+    let gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    if (!gl) {
+      gl = document.createElement('canvas').getContext('webgl2');
+      caveat = !!gl;
+    }
     if (!gl) return { webgl2: false, gpu: '' };
     let gpu = '';
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -26,7 +32,7 @@ function probeWebGL2() {
     else gpu = gl.getParameter(gl.RENDERER) || '';
     const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return { webgl2: true, gpu: String(gpu), maxTex };
+    return { webgl2: true, gpu: String(gpu), maxTex, caveat };
   } catch {
     return { webgl2: false, gpu: '' };
   }
@@ -42,5 +48,6 @@ export function readParams() {
     ui: q.get('ui') !== '0',
     debug: q.has('debug'),
     motion: q.get('motion'), // 'reduce' to force reduced motion
+    fresh: q.has('fresh'), // ignore saved settings (tests)
   };
 }

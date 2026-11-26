@@ -2,6 +2,7 @@
 //
 // Flow: intro + loader  ->  [ START EXPERIENCE ]  ->  transition  ->  bloom (phases 1–6)  ->  interactive.
 // Renderer: WebGL2 (three.js, lazy-loaded) with an automatic Canvas 2D fallback.
+// The only on-screen control is SETTINGS: species, colours, form, mood, wind, glow, sound.
 
 import '@fontsource/cormorant-garamond/latin-300.css';
 import '@fontsource/cormorant-garamond/latin-300-italic.css';
@@ -12,12 +13,14 @@ import gsap from 'gsap';
 import { detectDevice, readParams } from './utils/device.js';
 import { createState } from './core/state.js';
 import { CameraRig } from './core/CameraRig.js';
+import { LookController } from './core/LookController.js';
 import { AnimationController } from './controllers/AnimationController.js';
 import { FlowerController } from './controllers/FlowerController.js';
 import { ParticleController } from './controllers/ParticleController.js';
 import { InteractionController } from './controllers/InteractionController.js';
 import { AudioController } from './controllers/AudioController.js';
 import { UIController } from './controllers/UIController.js';
+import { SettingsPanel } from './controllers/SettingsPanel.js';
 import { PerformanceController } from './controllers/PerformanceController.js';
 import { Stage2D } from './render/Stage2D.js';
 
@@ -49,11 +52,14 @@ class App {
     this.perf = new PerformanceController(this.device, this.params.quality || (want3D ? null : 'flat'));
     const q = this.perf.q;
 
+    // social-preview renders always show the signature lily, never a stored custom one
+    this.look = new LookController({ persist: !this.params.shot && !this.params.fresh });
     this.state = createState();
     this.cam = new CameraRig();
+    this.cam.look = this.look.cur;
     if (this.params.shot) this.cam.mode = this.params.shot;
     this.particles = new ParticleController(q.particles, q.bursts);
-    this.flower = new FlowerController(this.state, want3D ? q.geometry : 'flat', this.reduced);
+    this.flower = new FlowerController(this.state, want3D ? q.geometry : 'flat', this.reduced, this.look);
     this.anim = new AnimationController(this.state, this.flower.model.leafDefs, {
       onPhase: (n) => this.ui.setPhase(n),
       onHint: () => this.ui.showHint(),
@@ -66,6 +72,15 @@ class App {
     this.perf.onChange = (p) => {
       this.stage.setPixelRatio(p.dpr);
       this.stage.setParticleFactor(p.particleFactor);
+    };
+
+    this.settings = new SettingsPanel(this.ui.el.sheet, this.look, {
+      onSound: (on) => this._sound(on),
+      onRegrow: () => this.regrow(),
+      isSoundOn: () => this.audio.enabled,
+    });
+    this.ui.onSheet = (open) => {
+      this.cam.panelOpen = open;
     };
 
     this._bindEvents();
@@ -90,7 +105,7 @@ class App {
       try {
         const { Stage3D } = await import('./render/Stage3D.js');
         this.ui.setProgress(0.45);
-        stage = new Stage3D(this._canvas(), this.flower, this.particles, this.perf, this.cam);
+        stage = new Stage3D(this._canvas(), this.flower, this.particles, this.perf, this.cam, this.look);
         await stage.init((p) => this.ui.setProgress(p));
         stage.onContextLost = () => this._fallbackTo2D('WebGL context lost');
         return stage;
@@ -102,10 +117,10 @@ class App {
           /* ignore */
         }
         this._freshCanvas();
-        this.flower = new FlowerController(this.state, 'flat', this.reduced);
+        this.flower = new FlowerController(this.state, 'flat', this.reduced, this.look);
       }
     }
-    const s2 = new Stage2D(this._canvas(), this.flower, this.particles, this.perf, this.cam);
+    const s2 = new Stage2D(this._canvas(), this.flower, this.particles, this.perf, this.cam, this.look);
     await s2.init((p) => this.ui.setProgress(p));
     document.documentElement.classList.add('renderer-2d');
     return s2;
@@ -132,8 +147,8 @@ class App {
       /* ignore */
     }
     this._freshCanvas();
-    this.flower = new FlowerController(this.state, 'flat', this.reduced);
-    const s2 = new Stage2D(this._canvas(), this.flower, this.particles, this.perf, this.cam);
+    this.flower = new FlowerController(this.state, 'flat', this.reduced, this.look);
+    const s2 = new Stage2D(this._canvas(), this.flower, this.particles, this.perf, this.cam, this.look);
     await s2.init();
     this.stage = s2;
     document.documentElement.classList.add('renderer-2d');
@@ -150,7 +165,6 @@ class App {
   _onResize() {
     const [w, h] = this._measure();
     this.stage?.resize(w, h);
-    if (this.paused) this._renderOnce();
   }
 
   _bindEvents() {
@@ -170,14 +184,21 @@ class App {
         this._hidden = false;
         this.last = performance.now();
         this.raf = requestAnimationFrame(this.loop);
-        if (!this.paused) this.audio.setActive(true);
+        this.audio.setActive(true);
       }
     });
     window.addEventListener('pagehide', () => this.audio.setActive(false));
 
     this.interaction = new InteractionController(ui.el.stage, {
       onTap: (x, y) => this._tap(x, y),
-      onDrag: (vx) => this.flower.sim.breeze(vx),
+      onDragMove: (dx, dy, w, h) => {
+        const k = this.reduced ? 0.6 : 1;
+        this.cam.orbitBy((-dx / w) * 2.4 * k, (dy / h) * 1.1 * k);
+      },
+      onDragEnd: (vx, vy, w, h) => {
+        if (this.reduced) return;
+        this.cam.fling((-vx / w) * 1.6, (vy / h) * 0.6);
+      },
       onParallax: (nx, ny) => {
         this.cam.parallax[0] = nx;
         this.cam.parallax[1] = ny;
@@ -188,25 +209,17 @@ class App {
         this._touchFlower({ petal: Math.floor(Math.random() * 6), x: hc[0], y: hc[1], z: hc[2], center: true });
       },
     });
+  }
 
-    // controls
-    ui.el.wind.addEventListener('click', () => {
-      const on = ui.el.wind.getAttribute('aria-pressed') !== 'true';
-      ui.setToggle(ui.el.wind, on);
-      this.anim.setWindBoost(on);
-    });
-    ui.el.sound.addEventListener('click', () => {
-      if (!this.audio.enabled) {
-        const ok = this.audio.enable(); // synchronous inside the gesture (iOS)
-        ui.setToggle(ui.el.sound, ok);
-        if (!ok) ui.notice('Sound is not available in this browser.');
-      } else {
-        this.audio.disable();
-        ui.setToggle(ui.el.sound, false);
-      }
-    });
-    ui.el.pause.addEventListener('click', () => this.setPaused(!this.paused));
-    ui.el.reset.addEventListener('click', () => this.reset());
+  /** SOUND switch in the settings (runs inside the click gesture — required on iOS). */
+  _sound(on) {
+    if (on) {
+      const ok = this.audio.enable();
+      if (!ok) this.ui.notice('Sound is not available in this browser.');
+      return ok;
+    }
+    this.audio.disable();
+    return false;
   }
 
   start({ instant = false, at = null } = {}) {
@@ -224,35 +237,32 @@ class App {
     this.ui.el.stage.focus({ preventScroll: true });
   }
 
-  setPaused(p) {
-    this.paused = p;
-    this.ui.setToggle(this.ui.el.pause, p, 'Play', 'Pause');
-    this.audio.setActive(!p);
-    if (!p) this.last = performance.now();
-  }
-
-  reset() {
-    if (!this.started || this._resetting) return;
-    this._resetting = true;
-    if (this.paused) this.setPaused(false);
-    const c = this._canvas();
-    gsap.to(c, {
+  /** "Regrow" in the settings: the lily grows again from the ground with the current look. */
+  regrow() {
+    if (!this.started || this._regrowing) return;
+    this._regrowing = true;
+    this.ui.toggleSheet(false);
+    gsap.to(this._canvas(), {
       opacity: 0,
       duration: 0.45,
+      delay: 0.3,
       ease: 'sine.in',
       onComplete: () => {
         this.ui.resetHint();
-        this.ui.setPhase(0);
         this.particles.clearBursts();
         this.flower.reset();
         this.anim.restart();
-        gsap.to(this._canvas(), { opacity: 1, duration: 0.9, ease: 'sine.out', onComplete: () => (this._resetting = false) });
+        gsap.to(this._canvas(), { opacity: 1, duration: 0.9, ease: 'sine.out', onComplete: () => (this._regrowing = false) });
       },
     });
   }
 
   _tap(x, y) {
     if (!this.started) return;
+    if (this.ui.sheetOpen) {
+      this.ui.toggleSheet(false);
+      return;
+    }
     const hit = this.flower.hitTest(x, y, this.cam);
     if (hit) {
       this._touchFlower(hit);
@@ -286,6 +296,7 @@ class App {
     if (this.paused) return;
     this.clock += dt;
     gsap.updateRoot(this.clock);
+    this.look.update(dt);
     this.flower.step(dt, this.clock);
     this.cam.update(this.state, this.clock, dt, this.reduced);
     this.audio.update(dt, this.flower.windAmount, this.flower.sim.swayX.v);
@@ -297,19 +308,13 @@ class App {
     }
   }
 
-  _renderOnce() {
-    this.cam.update(this.state, this.clock, 0, this.reduced);
-    this.stage.render({ state: this.state, time: this.clock, dt: 0 });
-  }
-
   /** ?shot=og|icon — renders the finished bloom for social preview images (used by tools/qa.mjs). */
   _shot() {
     document.documentElement.classList.add('shot', `shot-${this.params.shot}`);
     this.ui.hideIntro(true);
     this.started = true;
     this.anim.seek(this.anim.duration);
-    this.state.wind = 0.15;
-    gsap.delayedCall(0.8, () => {
+    gsap.delayedCall(1.2, () => {
       window.__LILY_READY = true;
     });
   }

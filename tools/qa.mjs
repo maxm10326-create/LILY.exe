@@ -64,7 +64,7 @@ async function shots(args) {
   const [w, h] = vp.split('x').map(Number);
   const { server, url } = await startServer();
   const browser = await launch();
-  const { page, logs } = await openPage(browser, `${url}?t=0`, { w, h });
+  const { page, logs } = await openPage(browser, `${url}?t=0&fresh`, { w, h });
   await page.waitForFunction(() => window.__LILY?.started, { timeout: 20000 });
   const info = await page.evaluate(() => ({ renderer: window.__LILY.stage.kind, tier: window.__LILY.perf.tier }));
   console.log('renderer', info);
@@ -78,6 +78,30 @@ async function shots(args) {
   console.log('errors', JSON.stringify(errorsOf(logs), null, 1));
   await browser.close();
   await server.close();
+}
+
+// ------------------------------------------------------------------------------- every species
+// node tools/qa.mjs species [390x844] [bestie,tiger,...]  -> qa-output/species-<id>.png (+ sheet)
+async function species([vp = '390x844', list] = []) {
+  const [w, h] = vp.split('x').map(Number);
+  const { server, url } = await startServer();
+  const browser = await launch();
+  const { page, logs } = await openPage(browser, `${url}?t=0&fresh`, { w, h });
+  await page.waitForFunction(() => window.__LILY?.started, { timeout: 20000 });
+  await page.evaluate(() => window.__LILY.anim.seek(21));
+  const ids = list ? list.split(',') : await page.evaluate(() => [...document.querySelectorAll('.chip[data-id]')].map((c) => c.dataset.id).filter((id) => !['night', 'dawn', 'moon', 'mist'].includes(id)));
+  const files = [];
+  for (const id of ids) {
+    await page.evaluate((s) => window.__LILY.look.setSpecies(s), id);
+    await sleep(2600);
+    const f = `species-${id}.png`;
+    await page.screenshot({ path: join(OUT, f) });
+    files.push(f);
+  }
+  console.log('errors', JSON.stringify(errorsOf(logs), null, 1));
+  await browser.close();
+  await server.close();
+  for (let i = 0; i < files.length; i += 4) await sheet([`species-sheet-${i / 4 + 1}.png`, ...files.slice(i, i + 4)]);
 }
 
 // ------------------------------------------------------------------------------- social images
@@ -156,23 +180,23 @@ async function full() {
     else await page.click('#start');
     await page.waitForFunction(() => window.__LILY?.started, { timeout: 5000 });
     await sleep(3200);
-    const ctl = await page.evaluate(() =>
-      [...document.querySelectorAll('.ctl')].map((b) => {
-        const r = b.getBoundingClientRect();
-        return { x: r.x, y: r.y, r: r.right, b: r.bottom, h: r.height, w: r.width };
-      }),
-    );
-    const okCtl = ctl.every((c) => c.x >= 0 && c.r <= w && c.b <= h && c.h >= 44 && c.w >= 44);
-    check(`hud ${w}x${h}: 4 controls inside viewport, ≥44px`, okCtl && ctl.length === 4, ctl.map((c) => [Math.round(c.w), Math.round(c.h)]));
+    const fab = await page.evaluate(() => {
+      const r = document.querySelector('#btn-settings').getBoundingClientRect();
+      return { x: r.x, r: r.right, b: r.bottom, h: r.height, w: r.width, n: document.querySelectorAll('#app button:not(#start):not(.sheet button)').length };
+    });
+    check(`hud ${w}x${h}: only the SETTINGS button, inside viewport, ≥44px`, fab.n === 1 && fab.x >= 0 && fab.r <= w && fab.b <= h && fab.h >= 44, fab);
     await page.evaluate(() => window.__LILY.anim.seek(19));
     await sleep(1200);
     await page.screenshot({ path: join(OUT, `bloom-${w}x${h}.png`) });
-    const overlap = await page.evaluate(() => {
-      const a = document.querySelector('#hud').getBoundingClientRect();
-      const c = document.querySelector('#controls').getBoundingClientRect();
-      return a.bottom <= c.top;
+    // the settings sheet fits and scrolls
+    await (mobile ? page.tap('#btn-settings') : page.click('#btn-settings'));
+    await sleep(900);
+    const sh = await page.evaluate(() => {
+      const r = document.querySelector('#settings').getBoundingClientRect();
+      return { top: r.top, bottom: Math.round(r.bottom), left: r.left, right: r.right, scrollW: document.documentElement.scrollWidth };
     });
-    check(`hud ${w}x${h}: header and controls do not overlap`, overlap);
+    check(`settings ${w}x${h}: sheet inside viewport, no horizontal scroll`, sh.left >= 0 && sh.right <= w + 0.5 && sh.bottom <= h + 1 && sh.top > h * 0.3 && sh.scrollW <= w, sh);
+    await page.screenshot({ path: join(OUT, `settings-${w}x${h}.png`) });
     check(`console ${w}x${h}: no errors`, errorsOf(logs).length === 0, errorsOf(logs));
     await page.close();
   }
@@ -195,10 +219,11 @@ async function full() {
     check('all six phases play in order (real time)', phases.join(',') === '0,1,2,3,4,5,6' || phases.join(',') === '1,2,3,4,5,6', phases);
     const st = await page.evaluate(() => {
       const s = window.__LILY.state;
-      return { stem: s.stem, bud: s.bud, petals: s.petals.map((p) => +p.o.toFixed(3)), stamens: s.stamens, phaseText: document.querySelector('#phase').textContent, hint: !document.querySelector('#hint').hidden };
+      return { stem: s.stem, bud: s.bud, petals: s.petals.map((p) => +p.o.toFixed(3)), stamens: s.stamens, phaseText: document.querySelector('#live').textContent, hint: !document.querySelector('#hint').hidden };
     });
     check('bloom completed (stem, bud, petals, stamens = 1)', st.stem === 1 && st.bud === 1 && st.stamens === 1 && st.petals.every((p) => p === 1), st);
-    check('HUD shows phase 06', st.phaseText.startsWith('06'), st.phaseText);
+    check('screen readers hear phase 6 (no phase text on screen)', st.phaseText.startsWith('Phase 6'), st.phaseText);
+    check('default lily is "Bestie"', await page.evaluate(() => window.__LILY.look.species === 'bestie'));
     check('touch hint appeared', st.hint);
     await page.screenshot({ path: join(OUT, 'realtime-final-390x844.png') });
 
@@ -229,71 +254,106 @@ async function full() {
     const after2 = await page.evaluate(() => [...window.__LILY.particles.birth].filter((b) => b > -999).length);
     check('tapping empty space sprinkles light', after2 > before2, { before2, after2 });
 
-    // swipe -> breeze
-    const g0 = await page.evaluate(() => window.__LILY.flower.sim.gust);
+    // drag -> the flower turns (with inertia)
+    const y0 = await page.evaluate(() => window.__LILY.cam.yaw);
     await page.touchscreen.touchStart(80, 600);
     for (let i = 1; i <= 8; i++) {
       await page.touchscreen.touchMove(80 + i * 30, 600);
       await sleep(16);
     }
     await page.touchscreen.touchEnd();
-    const g1 = await page.evaluate(() => window.__LILY.flower.sim.gust);
-    check('swipe creates a breeze', Math.abs(g1) > Math.abs(g0) + 0.005, { g0, g1 });
+    await sleep(200);
+    const y1 = await page.evaluate(() => window.__LILY.cam.yaw);
+    check('dragging turns the flower', Math.abs(y1 - y0) > 0.2, { y0, y1 });
 
-    // wind
-    await sleep(400);
+    // settings: open
     const tl0 = await page.evaluate(() => window.__LILY.anim.tl.getChildren(true, true, false).length);
-    await page.tap('#btn-wind');
-    await sleep(2200);
-    const tl1 = await page.evaluate(() => window.__LILY.anim.tl.getChildren(true, true, false).length);
-    check('WIND does not kill tweens of the bloom timeline', tl0 === tl1, { tl0, tl1 });
-    const wind = await page.evaluate(() => ({ pressed: document.querySelector('#btn-wind').getAttribute('aria-pressed'), boost: window.__LILY.state.windBoost, amount: window.__LILY.flower.windAmount }));
-    check('WIND toggles on and raises the wind', wind.pressed === 'true' && wind.boost > 0.9 && wind.amount > 1, wind);
-    await page.tap('#btn-wind');
-    await sleep(2600);
-    const wind2 = await page.evaluate(() => window.__LILY.state.windBoost);
-    check('WIND toggles off again', wind2 < 0.05, wind2);
-
-    // sound (user gesture)
-    await page.tap('#btn-sound');
-    await sleep(400);
-    const snd = await page.evaluate(() => ({ pressed: document.querySelector('#btn-sound').getAttribute('aria-pressed'), state: window.__LILY.audio.ctx?.state }));
-    check('SOUND starts audio only after the tap', snd.pressed === 'true' && snd.state === 'running', snd);
-    await page.tap('#btn-sound');
-    await sleep(1200);
-    const snd2 = await page.evaluate(() => ({ pressed: document.querySelector('#btn-sound').getAttribute('aria-pressed'), state: window.__LILY.audio.ctx?.state }));
-    check('SOUND off suspends audio', snd2.pressed === 'false' && snd2.state !== 'running', snd2);
-
-    // pause
-    await page.tap('#btn-pause');
-    const c0 = await page.evaluate(() => window.__LILY.clock);
-    await sleep(700);
-    const c1 = await page.evaluate(() => ({ clock: window.__LILY.clock, label: document.querySelector('#btn-pause .ctl__label').textContent }));
-    check('PAUSE freezes the animation clock', Math.abs(c1.clock - c0) < 1e-6 && c1.label === 'Play', { c0, ...c1 });
-    await page.tap('#btn-pause');
-    await sleep(500);
-    const c2 = await page.evaluate(() => window.__LILY.clock);
-    check('PLAY resumes', c2 > c1.clock, { c2 });
-
-    // reset
-    await page.tap('#btn-reset');
+    await page.tap('#btn-settings');
     await sleep(900);
-    const rs = await page.evaluate(() => ({ t: window.__LILY.anim.time, stem: window.__LILY.state.stem, bud: window.__LILY.state.bud, petal: window.__LILY.state.petals[0].o, playing: window.__LILY.anim.tl.isActive() }));
-    check('RESET restarts the bloom from the beginning', rs.t < 1.5 && rs.bud === 0 && rs.petal === 0 && rs.playing, rs);
-    await sleep(2500);
-    const rs2 = await page.evaluate(() => ({ t: window.__LILY.anim.time, stem: window.__LILY.state.stem, phase: window.__LILY.anim.phase }));
-    check('after RESET the stem grows again', rs2.stem > 0 && rs2.phase >= 1, rs2);
+    const op = await page.evaluate(() => ({ open: !document.querySelector('#settings').hidden, expanded: document.querySelector('#btn-settings').getAttribute('aria-expanded'), panel: window.__LILY.cam.panelOpen }));
+    check('SETTINGS opens the sheet (flower moves up)', op.open && op.expanded === 'true' && op.panel, op);
 
-    // resource stability: reset many times, heap should not keep growing
+    // species chip
+    await page.tap('.chip[data-id="tiger"]');
+    await sleep(2400);
+    const sp = await page.evaluate(() => ({ species: window.__LILY.look.species, nod: +window.__LILY.look.cur.nod.toFixed(2), petal: window.__LILY.look.target.petal, checked: document.querySelector('.chip[data-id="tiger"]').getAttribute('aria-checked') }));
+    check('choosing "Tiger Lily" morphs the flower', sp.species === 'tiger' && sp.nod > 0.7 && sp.checked === 'true', sp);
+    await page.screenshot({ path: join(OUT, 'settings-tiger-390x844.png') });
+
+    // sliders + colour pickers drive the look
+    const sl = await page.evaluate(() => {
+      const set = (sel, v) => {
+        const i = document.querySelector(sel);
+        i.value = String(v);
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      set('#in-open', 0.3);
+      set('#in-leaves', 6);
+      set('#in-col-petal', '#3366cc');
+      const L = window.__LILY.look;
+      return { open: L.target.open, leaves: L.target.leaves, petal: L.target.petal, custom: L.custom };
+    });
+    check('sliders and colour pickers change the lily (custom)', sl.open === 0.3 && sl.leaves === 6 && sl.petal === '#3366cc' && sl.custom, sl);
+
+    // mood
+    await page.tap('.chip[data-id="moon"]');
+    await sleep(300);
+    check('mood chip switches the scene', await page.evaluate(() => window.__LILY.look.target.mood === 'moon'));
+
+    // wind slider (also: the bloom timeline must stay intact)
+    await page.evaluate(() => {
+      const i = document.querySelector('#in-wind');
+      i.value = '1';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await sleep(2000);
+    const wind = await page.evaluate(() => window.__LILY.flower.windAmount);
+    check('WIND slider raises the wind', wind > 1.2, wind);
+    const tl1 = await page.evaluate(() => window.__LILY.anim.tl.getChildren(true, true, false).length);
+    check('settings never touch the bloom timeline', tl0 === tl1, { tl0, tl1 });
+
+    // sound switch (user gesture)
+    await page.evaluate(() => document.querySelector('.switch').scrollIntoView());
+    await page.tap('.switch');
+    await sleep(400);
+    const snd = await page.evaluate(() => ({ checked: document.querySelector('.switch').getAttribute('aria-checked'), state: window.__LILY.audio.ctx?.state }));
+    check('SOUND switch starts audio only after the tap', snd.checked === 'true' && snd.state === 'running', snd);
+    await page.tap('.switch');
+    await sleep(1200);
+    const snd2 = await page.evaluate(() => ({ checked: document.querySelector('.switch').getAttribute('aria-checked'), state: window.__LILY.audio.ctx?.state }));
+    check('SOUND switch off suspends audio', snd2.checked === 'false' && snd2.state !== 'running', snd2);
+
+    // regrow (closes the sheet and grows again)
+    await page.evaluate(() => document.querySelector('.set-action').scrollIntoView());
+    await page.tap('.set-action');
+    await sleep(1400);
+    const rs = await page.evaluate(() => ({ t: window.__LILY.anim.time, bud: window.__LILY.state.bud, petal: window.__LILY.state.petals[0].o, playing: window.__LILY.anim.tl.isActive(), sheetOpen: window.__LILY.ui.sheetOpen }));
+    check('REGROW restarts the bloom and closes the sheet', rs.t < 1.5 && rs.bud === 0 && rs.petal === 0 && rs.playing && !rs.sheetOpen, rs);
+    await sleep(2500);
+    const rs2 = await page.evaluate(() => ({ stem: window.__LILY.state.stem, phase: window.__LILY.anim.phase }));
+    check('after REGROW the stem grows again', rs2.stem > 0.22 && rs2.phase >= 1, rs2);
+
+    // settings persist (reload)
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__LILY?.look, { timeout: 20000 });
+    const per = await page.evaluate(() => ({ species: window.__LILY.look.species, petal: window.__LILY.look.target.petal, mood: window.__LILY.look.target.mood, wind: window.__LILY.look.scene.wind }));
+    check('settings are remembered after reload', per.species === 'tiger' && per.petal === '#3366cc' && per.mood === 'moon' && per.wind === 1, per);
+    await page.evaluate(() => localStorage.clear());
+    await page.waitForSelector('#start:not([hidden])', { timeout: 20000 });
+    await sleep(1600);
+    await page.tap('#start');
+    await sleep(1500);
+
+    // resource stability: regrow many times, heap should not keep growing
     const heap0 = await page.evaluate(() => performance.memory?.usedJSHeapSize || 0);
     for (let i = 0; i < 6; i++) {
-      await page.evaluate(() => window.__LILY.reset());
-      await sleep(1500);
+      await page.evaluate(() => window.__LILY.regrow());
+      await sleep(1600);
     }
     await page.evaluate(() => window.gc?.());
     const heap1 = await page.evaluate(() => performance.memory?.usedJSHeapSize || 0);
     const info = await page.evaluate(() => window.__LILY.stage.renderer?.info?.memory);
-    check('repeated RESET keeps memory stable', heap1 < heap0 * 1.5 + 4e6, { heap0, heap1, gpu: info });
+    check('repeated REGROW keeps memory stable', heap1 < heap0 * 1.5 + 4e6, { heap0, heap1, gpu: info });
 
     // frame time sample
     const perf = await page.evaluate(() => ({ fps: Math.round(window.__LILY.perf.fps), tier: window.__LILY.perf.tier, dpr: window.__LILY.perf.dpr }));
@@ -409,6 +469,6 @@ async function sheet([outName, ...files]) {
 }
 
 const [cmd = 'full', ...rest] = process.argv.slice(2);
-const run = { shots, social, full, sheet }[cmd];
+const run = { shots, social, full, sheet, species }[cmd];
 if (!run) throw new Error(`unknown command ${cmd}`);
 await run(rest);

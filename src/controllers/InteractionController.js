@@ -1,5 +1,5 @@
 // InteractionController — pointer (touch, pen, mouse) + keyboard input on the stage.
-// Tap = touch the flower (or sprinkle light elsewhere). Drag/swipe = breeze + parallax.
+// Tap = touch the flower (or sprinkle light elsewhere). Drag = turn the flower (with inertia).
 // Nothing depends on hover; mouse movement only adds an optional parallax on desktop.
 
 export class InteractionController {
@@ -53,7 +53,8 @@ export class InteractionController {
     } catch {
       /* not all browsers allow capture on canvas */
     }
-    this.h.onParallax?.((x / w) * 2 - 1, (y / h) * 2 - 1);
+    void w;
+    void h;
   }
 
   _onMove(e) {
@@ -63,13 +64,16 @@ export class InteractionController {
     if (d && d.id === e.pointerId) {
       const now = performance.now();
       const dt = Math.max(1, now - d.t) / 1000;
-      const vx = (x - d.x) / w / dt;
-      d.moved += Math.hypot(x - d.x, y - d.y);
+      const dx = x - d.x;
+      const dy = y - d.y;
+      // smoothed velocity (px/s) for the fling when the finger lifts
+      d.vx = (d.vx || 0) * 0.6 + (dx / dt) * 0.4;
+      d.vy = (d.vy || 0) * 0.6 + (dy / dt) * 0.4;
+      d.moved += Math.hypot(dx, dy);
       d.x = x;
       d.y = y;
       d.t = now;
-      if (d.moved > 10) this.h.onDrag?.(vx);
-      this.h.onParallax?.((x / w) * 2 - 1, (y / h) * 2 - 1);
+      if (d.moved > 10) this.h.onDragMove?.(dx, dy, w, h);
     } else if (e.pointerType === 'mouse') {
       this.h.onParallax?.(((x / w) * 2 - 1) * 0.6, ((y / h) * 2 - 1) * 0.6);
     }
@@ -79,15 +83,17 @@ export class InteractionController {
     const d = this.down;
     this.down = null;
     if (!this.enabled || !d || d.id !== e.pointerId) return;
-    const [x, y] = this._local(e);
+    const [x, y, w, h] = this._local(e);
     const dist = Math.hypot(x - d.x0, y - d.y0);
     if (dist < 14 && performance.now() - d.t0 < 450) this.h.onTap?.(x, y);
-    if (e.pointerType !== 'mouse') this.h.onParallax?.(0, 0);
+    else if (d.moved > 10) {
+      const fresh = performance.now() - d.t < 80; // finger was still moving when lifted
+      this.h.onDragEnd?.(fresh ? d.vx || 0 : 0, fresh ? d.vy || 0 : 0, w, h);
+    }
   }
 
   _onCancel() {
     this.down = null;
-    this.h.onParallax?.(0, 0);
   }
 
   _onKey(e) {

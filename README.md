@@ -29,12 +29,15 @@ Eine interaktive digitale Blumenwelt fürs Handy. Eine weiße Lilie wächst aus 
 
 - **Blüte antippen:** Die getroffenen Blütenblätter federn nach, die Blüte wippt, kleine Lichtpartikel steigen auf (mit Ton: ein leiser Glockenton).
 - **Daneben tippen:** ein paar Lichtpunkte an der Stelle und ein Hauch Wind.
-- **Wischen:** erzeugt eine Brise in Wischrichtung.
-- **WIND:** stärkerer Wind an/aus.
-- **SOUND:** leiser, komplett synthetischer Naturklang (Wind und Rascheln). Startet **nie** von selbst, nur nach diesem Tipp.
-- **PAUSE / PLAY:** hält alles an.
-- **RESET:** startet das Wachsen von vorn.
-- Tastatur: Tab erreicht alle Knöpfe, Enter auf der Blume „berührt“ sie.
+- **Wischen:** dreht die Blume (mit Schwung); nach einer Weile kehrt sie sanft in die Ausgangsansicht zurück.
+- **SETTINGS** (einziger Knopf, unten): der Baukasten.
+  - **Lily:** Bestie (Standard), Casa Blanca, Stargazer, Tiger Lily, Easter Lily, Martagon, Black Beauty, Sunray. Die Blume verwandelt sich fließend.
+  - **Color:** Blütenfarbe, Mitte, Spitzen, Sprenkel (Farbwähler), Sprenkel-Menge, Glitzer.
+  - **Form:** Open, Curl, Width, Length, Ruffle, Size, Nod (Kopf hängen lassen), Leaves (4–14 Blätter).
+  - **Scene:** Stimmung (Night, Dawn, Moon, Mist), Wind, Glow, Particles, Sound (startet **nie** von selbst).
+  - **Regrow:** lässt die Lilie mit dem aktuellen Aussehen neu wachsen.
+  - Die Einstellungen bleiben auf dem Gerät gespeichert. Wer etwas ändert, sieht die gewählte Art gestrichelt markiert („eigene Variante“).
+- Tastatur: Tab erreicht alle Knöpfe, Enter auf der Blume „berührt“ sie, Esc schließt die Settings.
 
 ---
 
@@ -120,13 +123,14 @@ GitHub Pages ist kostenlos, braucht keine Kreditkarte und liefert automatisch HT
 
 | Wunsch | Datei | Stelle |
 |---|---|---|
+| Lilienarten, „Bestie“, Stimmungen (Farben, Formwerte) | `src/core/looks.js` | `SPECIES`, `MOODS` |
 | Texte (Titel, Untertitel, Knopf, Hinweis, Phasen-Namen) | `src/config.js` | `TEXT` |
 | Farben der Oberfläche | `src/style.css` | `:root { --black … }` |
 | Tempo der Phasen (Sekunden) | `src/config.js` | `TIMING` |
 | Windstärke | `src/config.js` | `WIND` |
 | Partikelmenge / Qualitätsstufen | `src/config.js` | `QUALITY` |
-| Form der Lilie (Länge, Breite, Öffnung der Blätter) | `src/core/PlantModel.js` | `petalDefs` im Konstruktor |
-| Licht, Glanz, Durchscheinen | `src/render/Stage3D.js` | `this.light` und `mat(…)` |
+| Geometrie der Lilie (wie die Formwerte wirken) | `src/core/PlantModel.js` | `_writePetal` |
+| Licht, Schatten, Bloom, Farbabstimmung | `src/render/Stage3D.js`, `src/render/shaders.js` | `_applyLook`, `compositeFrag` |
 | Link-Vorschaubild | `public/og-image.png` | 1200 × 630 px, oder neu erzeugen: `node tools/qa.mjs social` |
 
 **Mit Git am PC (für später, optional):** Mit *GitHub Desktop* (kostenlos) kann man den Projektordner als Repository öffnen. Änderungen erscheinen dort, dann **Commit to main** und **Push origin**. Danach veröffentlicht GitHub automatisch.
@@ -168,9 +172,10 @@ Nützliche Adress-Zusätze zum Ausprobieren: `?renderer=2d` (2D-Fallback erzwing
 ## Technik und Aufbau
 
 - **Vite** (Build), **three.js** (WebGL2-Darstellung, wird erst nach dem Intro nachgeladen), **GSAP** (eine Zeitachse für alle Phasen; pausier- und zurücksetzbar), selbst gehostete Schriften (Cormorant Garamond, IBM Plex Mono).
-- Die Lilie ist **prozedural**: Jedes Blütenblatt, jedes Blatt und der Stängel sind parametrische Flächen, die jeden Frame neu berechnet werden. Dadurch sind alle sechs Blütenblätter einzeln animierbar und reagieren einzeln auf Berührung und Wind.
-- **Licht:** eigener Shader mit Streulicht, Durchscheinen dünner Blätter (Gegenlicht), weichem Glanz, Randlicht, feinem Glitzern der Blütenoberfläche und Schattierung der Blattansätze. Der Stängel steigt aus Bodennebel auf.
-- **7 Draw Calls** insgesamt, keine Bilddateien für die Pflanze (Texturen werden beim Laden auf `<canvas>` gemalt).
+- Die Lilie ist **prozedural**: Jedes Blütenblatt, jedes Blatt und der Stängel sind parametrische Flächen, die jeden Frame neu berechnet werden. Dadurch sind alle sechs Blütenblätter einzeln animierbar, reagieren einzeln auf Berührung und Wind und verwandeln sich fließend zwischen den Lilienarten.
+- **Grafik-Pipeline:** Schattenkarte vom Hauptlicht (weiche Schatten der Blütenblätter aufeinander) → HDR-Szene mit Kantenglättung (MSAA) → Bloom (Glühen) → Komposition mit filmischer Tonwertkurve, Farbabstimmung je Stimmung, Vignette und feinem Korn.
+- **Blütenblätter:** eigener Shader mit Adern, Papillen (kleine Erhebungen), Sprenkeln und Perlglitzer als echtes Relief (Bump-Mapping), Durchscheinen in der Blütenfarbe, Randlicht und wachsigem Glanz. Der Hintergrund hat unscharfe Garten-Lichter (Bokeh). Der Stängel steigt aus Bodennebel auf.
+- Qualität passt sich dem Gerät an (Kantenglättung, Schattenauflösung, Bloom-Stufen, Pixeldichte, Partikel).
 
 ```
 src/
@@ -178,6 +183,8 @@ src/
 ├── config.js                   Texte, Farben, Zeiten, Qualitätsstufen
 ├── style.css                   Oberfläche (Mobile First, Safe Areas, 100dvh)
 ├── core/
+│   ├── looks.js                Lilienarten (inkl. Bestie), Stimmungen, Settings-Schema
+│   ├── LookController.js       aktuelle Einstellungen, fließendes Überblenden, Speichern
 │   ├── PlantModel.js           Geometrie der Lilie (unabhängig vom Renderer)
 │   ├── PlantSim.js             Wind, Federn, Trägheit, Touch-Impulse
 │   ├── CameraRig.js            Kamera je Bildformat + Projektion für Touch
@@ -188,7 +195,8 @@ src/
 │   ├── ParticleController.js   Lichtpartikel und Touch-Funken
 │   ├── InteractionController.js Touch, Maus, Tastatur
 │   ├── AudioController.js      synthetischer Klang (nur nach Tipp)
-│   ├── UIController.js         Intro, Ladebalken, HUD, Knöpfe
+│   ├── UIController.js         Intro, Ladebalken, SETTINGS-Knopf und -Panel
+│   ├── SettingsPanel.js        der Baukasten (Arten, Farben, Form, Szene)
 │   └── PerformanceController.js Qualitätsstufe + automatisches Herunterregeln
 ├── render/
 │   ├── Stage3D.js              WebGL2 / three.js
