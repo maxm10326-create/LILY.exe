@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LILY.exe</title>
+    <meta name="description" content="An interactive lily that grows and unfolds on your phone. A small botanical web experiment." />
+    <meta name="theme-color" content="#080A09" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LILY.exe" />
+    <meta property="og:title" content="LILY.exe" />
+    <meta property="og:description" content="A small digital garden." />
+    <meta property="og:image" content="https://maxm10326-create.github.io/LILY.exe/v4/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A white lily glowing softly on a dark green background." />
+    <meta property="og:url" content="https://maxm10326-create.github.io/LILY.exe/v4/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LILY.exe" />
+    <meta name="twitter:description" content="A small digital garden." />
+    <meta name="twitter:image" content="https://maxm10326-create.github.io/LILY.exe/v4/og-image.png" />
+
+    <style>html,body{color:#f5f4ed;background:#080a09;margin:0}</style>
+    <script type="module" crossorigin src="./assets/index-67FiVwBg.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BnVVU_cP.css">
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage-wrap" tabindex="-1" role="img" aria-label="An animated white lily">
+        <canvas id="stage"></canvas>
+      </div>
+
+      <section id="intro" class="intro" aria-labelledby="title">
+        <div class="intro__center">
+          <h1 id="title" class="title"><span class="title__name">LILY</span><span class="title__ext">.exe</span></h1>
+          <p class="subtitle">A small digital garden.</p>
+          <div class="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="loader__track"><span class="loader__bar"></span></span>
+            <span class="loader__label">initialising</span>
+          </div>
+          <button id="start" class="btn-start" type="button" hidden>[ START EXPERIENCE ]</button>
+        </div>
+        <p class="intro__meta">botanical process · v1.0</p>
+      </section>
+
+      <header id="hud" class="hud" hidden>
+        <span class="hud__brand">LILY<span>.exe</span></span>
+      </header>
+
+      <p id="hint" class="hint" hidden></p>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <button id="btn-settings" class="fab" type="button" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+        <span>Settings</span>
+      </button>
+
+      <section id="settings" class="sheet" role="dialog" aria-modal="false" aria-labelledby="settings-title" hidden>
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <header class="sheet__head">
+          <h2 id="settings-title">Settings</h2>
+          <button class="sheet__close" type="button" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+        <div class="sheet__body"></div>
+      </section>
+
+      <div class="og-caption" aria-hidden="true">
+        <span class="og-caption__title">LILY<span>.exe</span></span>
+        <span class="og-caption__sub">A small digital garden.</span>
+      </div>
+
+      <p id="live" class="sr-only" aria-live="polite"></p>
+      <noscript><p class="noscript">LILY.exe needs JavaScript to grow.</p></noscript>
+    </div>
+  </body>
+</html>
