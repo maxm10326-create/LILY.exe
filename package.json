@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "vite build",
+    "build": "node tools/seite.mjs",
     "preview": "vite preview --host",
     "qa": "node tools/qa.mjs"
   },
